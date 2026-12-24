@@ -120,7 +120,9 @@
     this.floor.position.y = -2.2;
     this.floor.receiveShadow = true;
     this.scene.add(this.floor);
-    this.orbit = { x: 0.52, y: 0.72, dist: 9, velX: 0, velY: 0, targetDist: 9 };
+    this.orbit = { x: 0.52, y: 0.72, dist: 9, velX: 0, velY: 0, targetDist: 9, damp: 4.2, limit: 1.32 };
+    this.idle = 0; this.lastInput = performance.now();
+    this.geoCache = {}; this.matCache = {};
     this.cubies = [];
     this.anims = [];
     this.spin = null;
@@ -159,12 +161,15 @@
     while (this.root.children.length) this.root.remove(this.root.children[0]);
     this.cubies = [];
     var n = model.n, off = (n - 1) / 2, size = 0.955, half = size / 2;
-    var bodyMat = new THREE.MeshPhysicalMaterial({
+    var gk = size + ':' + 0.11;
+    var geo = this.geoCache[gk] || (this.geoCache[gk] = roundedBoxGeometry(size, 0.11));
+    var mk = 'body|' + this.palette.body;
+    var bodyMat = this.matCache[mk] || (this.matCache[mk] = new THREE.MeshPhysicalMaterial({
       color: new THREE.Color(this.palette.body), roughness: 0.42, metalness: 0.55,
       clearcoat: 0.5, clearcoatRoughness: 0.35, envMapIntensity: 0.9
-    });
-    var geo = roundedBoxGeometry(size, 0.11);
-    var stickerGeo = new THREE.PlaneGeometry(size * 0.86, size * 0.86);
+    }));
+    var sgk = 'sticker:' + size;
+    var stickerGeo = this.geoCache[sgk] || (this.geoCache[sgk] = new THREE.PlaneGeometry(size * 0.86, size * 0.86));
 
     model.cubies().forEach(function (cd) {
       var g = new THREE.Group();
@@ -175,14 +180,15 @@
       cd.stickers.forEach(function (st) {
         var hex = self.palette[CUBE_FACES[st.c]] || '#888';
         var shiny = skin === 'gold' || skin === 'mirror' || skin === 'glass';
-        var mat = new THREE.MeshPhysicalMaterial({
+        var sk = hex + '|' + skin;
+        var mat = self.matCache[sk] || (self.matCache[sk] = new THREE.MeshPhysicalMaterial({
           map: self.tex(hex, skin === 'pixel'),
           roughness: skin === 'gold' ? 0.24 : shiny ? 0.12 : 0.34,
           metalness: skin === 'gold' ? 0.9 : skin === 'mirror' ? 0.98 : shiny ? 0.15 : 0.02,
           clearcoat: shiny ? 1 : 0.55, clearcoatRoughness: shiny ? 0.08 : 0.3,
           envMapIntensity: shiny ? 1.5 : 0.75,
           transparent: true, alphaTest: 0.05
-        });
+        }));
         var m = new THREE.Mesh(stickerGeo, mat);
         m.castShadow = false; m.receiveShadow = false;
         var nv = new THREE.Vector3(st.n[0], st.n[1], st.n[2]);
@@ -232,19 +238,26 @@
     return st;
   };
 
+  /* the finger sets a target; a mass-spring carries the layer there, so a fast swipe lags and settles like real mass */
   Renderer.prototype.setTurnAngle = function (st, angle) {
-    st.angle = angle;
-    st.pivot.rotation[st.axis] = angle;
+    st.target = angle;
+    st.k = 560; st.d = 48;
+    this.lastInput = performance.now();
   };
 
   /* commit (turns>0) or cancel (0) with spring physics */
-  Renderer.prototype.endTurn = function (st, turns, cb) {
-    var self = this;
-    var target = st.dir * turns * Math.PI / 2;
-    st.live = false; st.target = target; st.done = cb || null;
-    st.vel = st.dir * turns * 9.5; // flick impulse
-    st.spring = true;
-    if (turns === 0) { st.target = 0; st.vel = -st.angle * 6; }
+  /* release: keep the finger's angular velocity as momentum, then settle with the snap spring (no jerk: angle and velocity are continuous) */
+  Renderer.prototype.endTurn = function (st, turns, cb, flickVel) {
+    var target = turns > 0 ? st.dir * turns * Math.PI / 2 : 0;
+    st.live = false; st.done = cb || null;
+    st.target = target;
+    var v = (typeof flickVel === 'number' && isFinite(flickVel)) ? flickVel : st.vel;
+    if (turns > 0) v = Math.abs(v) > 0.4 ? v : st.dir * turns * 7.5;
+    else v = v * 0.55;
+    var max = 26; st.vel = Math.max(-max, Math.min(max, v));
+    var sp = this.snap;
+    st.k = sp.k; st.d = sp.damp;
+    this.lastInput = performance.now();
   };
 
   Renderer.prototype.quickTurn = function (axis, idx, dir, turns, cb) {
@@ -282,9 +295,17 @@
   }
 
   Renderer.prototype.orbitBy = function (dx, dy, inertia) {
-    this.orbit.velY += dx * 0.0032;
-    this.orbit.velX += dy * 0.0032;
-    if (!inertia) { this.orbit.y += this.orbit.velY; this.orbit.x += this.orbit.velX; this.orbit.velY = this.orbit.velX = 0; }
+    this.lastInput = performance.now();
+    this.orbit.velY += dx * 0.0026;
+    this.orbit.velX += dy * 0.0026;
+    var cap = 0.16;
+    this.orbit.velY = Math.max(-cap, Math.min(cap, this.orbit.velY));
+    this.orbit.velX = Math.max(-cap, Math.min(cap, this.orbit.velX));
+    if (!inertia) {
+      this.orbit.y += this.orbit.velY * 60 * 0.016;
+      this.orbit.x += this.orbit.velX * 60 * 0.016;
+      this.orbit.velY = this.orbit.velX = 0;
+    }
   };
 
   Renderer.prototype.zoom = function (f) {
@@ -317,15 +338,28 @@
     function frame(now) {
       var dt = Math.min(0.05, (now - last) / 1000); last = now;
       // orbit inertia
-      var o = self.orbit;
+      var o = self.orbit, now = performance.now();
+      // idle drift fades in only when nothing has happened for a while
+      var idleTarget = (!self.draggingView && !self.spin && now - self.lastInput > 5500) ? 1 : 0;
+      self.idle += (idleTarget - self.idle) * Math.min(1, dt * 1.6);
+      if (self.idle > 0.002) o.velY += 0.00028 * self.idle * dt * 60;
+
       if (!self.draggingView) {
-        o.y += o.velY; o.x += o.velX;
-        o.velY *= 0.92; o.velX *= 0.92;
-        if (Math.abs(o.velY) < 1e-5) o.velY = 0;
-        if (Math.abs(o.velX) < 1e-5) o.velX = 0;
+        o.y += o.velY * dt * 60;
+        o.x += o.velX * dt * 60;
+        var decay = Math.exp(-o.damp * dt);       // frame-rate independent momentum
+        o.velY *= decay; o.velX *= decay;
+        if (Math.abs(o.velY) < 2e-5) o.velY = 0;
+        if (Math.abs(o.velX) < 2e-5) o.velX = 0;
+        // rubber band at the poles instead of a hard clamp
+        if (Math.abs(o.x) > o.limit) {
+          var over = Math.abs(o.x) - o.limit;
+          o.velX -= Math.sign(o.x) * over * 9 * dt * 60;
+          o.velX *= Math.exp(-3.4 * dt);
+          if (over > 0.42) { o.x = Math.sign(o.x) * (o.limit + 0.42); o.velX *= 0.4; }
+        }
       }
-      o.x = Math.max(-1.35, Math.min(1.35, o.x));
-      o.dist += (o.targetDist - o.dist) * Math.min(1, dt * 9);
+      o.dist += (o.targetDist - o.dist) * (1 - Math.exp(-9 * dt));
       var cx = Math.sin(o.y) * Math.cos(o.x) * o.dist;
       var cy = Math.sin(o.x) * o.dist;
       var cz = Math.cos(o.y) * Math.cos(o.x) * o.dist;
@@ -334,22 +368,21 @@
 
       // spring turn
       var st = self.spin;
-      if (st && !st.live) {
-        var k = self.snap.k, damp = self.snap.damp;
+      if (st) {
+        var k = st.k || self.snap.k, damp = st.d || self.snap.damp;
         // fixed-step substepping keeps the stiff spring stable at any frame rate
-        var span = Math.min(dt, 0.12), hstep = 1 / 480;
-        var steps = Math.max(1, Math.min(120, Math.ceil(span / hstep)));
+        var span = Math.min(dt, 0.1), hstep = 1 / 600;
+        var steps = Math.max(1, Math.min(140, Math.ceil(span / hstep)));
         var sub = span / steps;
         for (var si = 0; si < steps; si++) {
           var acc = (st.target - st.angle) * k - st.vel * damp;
           st.vel += acc * sub;
           st.angle += st.vel * sub;
         }
-        if (Math.abs(st.target - st.angle) < 0.0015 && Math.abs(st.vel) < 0.12) {
+        st.pivot.rotation[st.axis] = st.angle;
+        if (!st.live && Math.abs(st.target - st.angle) < 0.0022 && Math.abs(st.vel) < 0.16) {
           st.angle = st.target; st.pivot.rotation[st.axis] = st.target;
           self.finish(st);
-        } else {
-          st.pivot.rotation[st.axis] = st.angle;
         }
       }
       self.renderer.render(self.scene, self.camera);

@@ -70,7 +70,7 @@
         var dir = st.angle > 0 ? 1 : -1;
         self.r.endTurn(st, turns, function () {
           if (commit && self.o.onTurn) self.o.onTurn(st.axis, st.idx, dir * st.dir, 1);
-        });
+        }, (self._speed || 0) * st.dir);
         self.turn = null;
       }
     }
