@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b0d12">
 <title>مكعب الألوان — حل حقيقي بفيزياء</title>
-<link rel="stylesheet" href="css/style.css?v=3">
+<link rel="stylesheet" href="css/style.css?v=4">
 </head>
 <body>
 <div id="stage">
@@ -29,8 +29,8 @@
   <nav class="dock">
     <button class="btn primary" id="btn-scramble">خلط</button>
     <button class="btn solve" id="btn-solve">حلّها</button>
+    <button class="btn" id="btn-hint">تلميح</button>
     <button class="btn" id="btn-undo">تراجع</button>
-    <button class="btn" id="btn-reset">إعادة</button>
     <button class="btn ghost" id="btn-panel">إعدادات</button>
   </nav>
 
@@ -58,6 +58,10 @@
           <button class="chip" data-skin="gold">دهبي</button>
           <button class="chip" data-skin="mirror">مرايا</button>
           <button class="chip" data-skin="pixel">بكسل</button>
+          <button class="chip" data-skin="glass">زجاج</button>
+          <button class="chip" data-skin="candy">كاندي</button>
+          <button class="chip" data-skin="carbon">كاربون</button>
+          <button class="chip" data-skin="sunset">غروب</button>
         </div>
       </div>
       <div class="grp">
@@ -68,6 +72,15 @@
           <button class="chip" data-pat="stripes">خطوط</button>
           <button class="chip" data-pat="snake">ثعبان</button>
           <button class="chip" data-pat="dots">نقط</button>
+          <button class="chip" data-pat="superflip">سوبر فليب</button>
+        </div>
+      </div>
+      <div class="grp">
+        <h3>حركاتك</h3>
+        <div class="history" id="history"><span class="empty">لسه مفيش حركات</span></div>
+        <div class="chips" style="margin-top:10px">
+          <button class="chip" id="btn-reset">إعادة المكعب</button>
+          <button class="chip" id="btn-share">شارك نتيجتك</button>
         </div>
       </div>
       <div class="grp">
@@ -98,12 +111,12 @@
 </div>
 
 <script src="vendor/three.min.js"></script>
-<script src="vendor/cube.js?v=3"></script>
-<script src="vendor/solve.js?v=3"></script>
-<script src="js/model.js?v=3"></script>
-<script src="js/solver.js?v=3"></script>
-<script src="js/render.js?v=3"></script>
-<script src="js/input.js?v=3"></script>
-<script src="js/app.js?v=3"></script>
+<script src="vendor/cube.js?v=4"></script>
+<script src="vendor/solve.js?v=4"></script>
+<script src="js/model.js?v=4"></script>
+<script src="js/solver.js?v=4"></script>
+<script src="js/render.js?v=4"></script>
+<script src="js/input.js?v=4"></script>
+<script src="js/app.js?v=4"></script>
 </body>
 </html>

@@ -23,6 +23,7 @@
         return;
       }
       var hit = self.r.pick(e.clientX, e.clientY);
+      self._speed = 0; self._lastAng = undefined; self._lastT = undefined;
       if (hit && !self.r.busy() && !self.o.locked()) {
         self.mode = 'turn';
         self.start = { x: e.clientX, y: e.clientY };
@@ -63,8 +64,8 @@
         self.mode = null;
         if (!self.turn) return;
         var st = self.turn;
-        var quarter = Math.PI / 2;
-        var commit = Math.abs(st.angle) > 0.30;
+        var fling = Math.abs(self._speed || 0) > 2.2;
+        var commit = Math.abs(st.angle) > 0.30 || (fling && Math.abs(st.angle) > 0.07);
         var turns = commit ? 1 : 0;
         var dir = st.angle > 0 ? 1 : -1;
         self.r.endTurn(st, turns, function () {
@@ -111,6 +112,9 @@
     var proj = ai.screen.x * dx + ai.screen.y * dy;
     var angle = (proj / 95) * (Math.PI / 2);
     angle = Math.max(-Math.PI * 0.55, Math.min(Math.PI * 0.55, angle));
+    var now = performance.now(), dtm = (now - (this._lastT || now)) / 1000;
+    if (dtm > 0.001 && this._lastAng !== undefined) this._speed = (angle - this._lastAng) / dtm;
+    this._lastAng = angle; this._lastT = now;
     r.setTurnAngle(this.turn, angle);
   };
 

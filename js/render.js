@@ -8,7 +8,11 @@
     neon: { U: '#d8fff7', R: '#ff2e88', F: '#00ffa3', D: '#ffe83d', L: '#ff8a00', B: '#2e6bff', body: '#080a10' },
     gold: { U: '#fff3c4', R: '#c9a227', F: '#8f6b18', D: '#e8c86a', L: '#a9801f', B: '#6b4f11', body: '#151006' },
     mirror: { U: '#e9eef5', R: '#b9c2cf', F: '#9aa4b3', D: '#d3dae4', L: '#aab3c1', B: '#8b95a4', body: '#0d1016' },
-    pixel: { U: '#ffffff', R: '#ff004d', F: '#00e436', D: '#ffec27', L: '#ffa300', B: '#29adff', body: '#1d2b53' }
+    pixel: { U: '#ffffff', R: '#ff004d', F: '#00e436', D: '#ffec27', L: '#ffa300', B: '#29adff', body: '#1d2b53' },
+    glass: { U: '#eaf7ff', R: '#7fd8ff', F: '#8affd4', D: '#fff3b0', L: '#ffd0a8', B: '#a8c2ff', body: '#0a1220' },
+    candy: { U: '#fff1f6', R: '#ff5d8f', F: '#7ce38b', D: '#ffe066', L: '#ffa94d', B: '#7aa2ff', body: '#150d14' },
+    carbon: { U: '#dfe3e8', R: '#8a1c28', F: '#1f6b45', D: '#b99413', L: '#8a4b12', B: '#1b3d78', body: '#0a0b0d' },
+    sunset: { U: '#ffe9d6', R: '#ff6b6b', F: '#ffd166', D: '#ffb4a2', L: '#f78c6b', B: '#8e7dff', body: '#140f1a' }
   };
 
   function stickerTexture(hex, pixel) {
@@ -40,6 +44,43 @@
     return 'rgb(' + r + ',' + gg + ',' + b + ')';
   }
 
+  function roundedBoxGeometry(size, radius) {
+    var g = new THREE.BoxGeometry(size, size, size, 5, 5, 5);
+    var pos = g.attributes.position, v = new THREE.Vector3(), cl = new THREE.Vector3(), d = new THREE.Vector3();
+    var half = size / 2, inner = half - radius;
+    for (var i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      cl.set(Math.max(-inner, Math.min(inner, v.x)), Math.max(-inner, Math.min(inner, v.y)), Math.max(-inner, Math.min(inner, v.z)));
+      d.copy(v).sub(cl);
+      if (d.lengthSq() > 1e-8) { d.normalize().multiplyScalar(radius); v.copy(cl).add(d); }
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+    return g;
+  }
+
+  /* soft studio environment so metal and clearcoat have something to reflect */
+  function envTexture(renderer) {
+    var c = document.createElement('canvas'); c.width = 512; c.height = 256;
+    var g = c.getContext('2d');
+    var lg = g.createLinearGradient(0, 0, 0, 256);
+    lg.addColorStop(0, '#9fb6ff'); lg.addColorStop(0.45, '#2a3550'); lg.addColorStop(1, '#0a0d14');
+    g.fillStyle = lg; g.fillRect(0, 0, 512, 256);
+    var blobs = [[110, 60, 150, 'rgba(255,255,255,.85)'], [380, 40, 110, 'rgba(120,255,220,.5)'], [280, 190, 190, 'rgba(90,120,255,.35)']];
+    blobs.forEach(function (b) {
+      var rg = g.createRadialGradient(b[0], b[1], 0, b[0], b[1], b[2]);
+      rg.addColorStop(0, b[3]); rg.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = rg; g.fillRect(0, 0, 512, 256);
+    });
+    var tex = new THREE.CanvasTexture(c);
+    tex.mapping = THREE.EquirectangularReflectionMapping;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    var pmrem = new THREE.PMREMGenerator(renderer);
+    var env = pmrem.fromEquirectangular(tex).texture;
+    pmrem.dispose(); tex.dispose();
+    return env;
+  }
+
   function Renderer(canvas) {
     var self = this;
     this.canvas = canvas;
@@ -49,6 +90,11 @@
     this.renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.06;
+    this.scene.environment = envTexture(this.renderer);
 
     this.root = new THREE.Group();
     this.scene.add(this.root);
@@ -57,11 +103,23 @@
 
     var hemi = new THREE.HemisphereLight(0xeaf1ff, 0x2a3140, 1.5);
     this.scene.add(hemi);
-    var key = new THREE.DirectionalLight(0xffffff, 2.2); key.position.set(6, 9, 7); this.scene.add(key);
+    var key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(7, 11, 8); this.scene.add(key);
+    key.castShadow = true;
+    key.shadow.mapSize.set(1024, 1024);
+    key.shadow.camera.near = 1; key.shadow.camera.far = 42;
+    key.shadow.camera.left = -9; key.shadow.camera.right = 9;
+    key.shadow.camera.top = 9; key.shadow.camera.bottom = -9;
+    key.shadow.radius = 5; key.shadow.bias = -0.0012;
     var fill = new THREE.DirectionalLight(0x9dc0ff, 1.05); fill.position.set(-8, -4, -6); this.scene.add(fill);
     var rim = new THREE.DirectionalLight(0x66ffcc, 0.35); rim.position.set(-3, 6, -8); this.scene.add(rim);
 
     this.view.add(this.root);
+    var floorMat = new THREE.ShadowMaterial({ color: 0x000000, opacity: 0.38 });
+    this.floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), floorMat);
+    this.floor.rotation.x = -Math.PI / 2;
+    this.floor.position.y = -2.2;
+    this.floor.receiveShadow = true;
+    this.scene.add(this.floor);
     this.orbit = { x: 0.52, y: 0.72, dist: 9, velX: 0, velY: 0, targetDist: 9 };
     this.cubies = [];
     this.anims = [];
@@ -83,6 +141,7 @@
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / Math.max(1, h);
     this.camera.updateProjectionMatrix();
+    if (this.cubies && this.cubies.length) this.fitCamera();
   };
 
   Renderer.prototype.tex = function (hex, pixel) {
@@ -100,21 +159,32 @@
     while (this.root.children.length) this.root.remove(this.root.children[0]);
     this.cubies = [];
     var n = model.n, off = (n - 1) / 2, size = 0.955, half = size / 2;
-    var bodyMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(this.palette.body), roughness: 0.55, metalness: 0.25 });
-    var geo = new THREE.BoxGeometry(size, size, size);
+    var bodyMat = new THREE.MeshPhysicalMaterial({
+      color: new THREE.Color(this.palette.body), roughness: 0.42, metalness: 0.55,
+      clearcoat: 0.5, clearcoatRoughness: 0.35, envMapIntensity: 0.9
+    });
+    var geo = roundedBoxGeometry(size, 0.11);
     var stickerGeo = new THREE.PlaneGeometry(size * 0.86, size * 0.86);
 
     model.cubies().forEach(function (cd) {
       var g = new THREE.Group();
       g.position.set((cd.p[0] - off), (cd.p[1] - off), (cd.p[2] - off));
-      g.add(new THREE.Mesh(geo, bodyMat));
+      var bodyMesh = new THREE.Mesh(geo, bodyMat);
+      bodyMesh.castShadow = true; bodyMesh.receiveShadow = true;
+      g.add(bodyMesh);
       cd.stickers.forEach(function (st) {
         var hex = self.palette[CUBE_FACES[st.c]] || '#888';
-        var mat = new THREE.MeshStandardMaterial({
-          map: self.tex(hex, skin === 'pixel'), roughness: skin === 'gold' ? 0.28 : 0.42,
-          metalness: skin === 'gold' ? 0.85 : (skin === 'mirror' ? 0.95 : 0.05), transparent: true, alphaTest: 0.05
+        var shiny = skin === 'gold' || skin === 'mirror' || skin === 'glass';
+        var mat = new THREE.MeshPhysicalMaterial({
+          map: self.tex(hex, skin === 'pixel'),
+          roughness: skin === 'gold' ? 0.24 : shiny ? 0.12 : 0.34,
+          metalness: skin === 'gold' ? 0.9 : skin === 'mirror' ? 0.98 : shiny ? 0.15 : 0.02,
+          clearcoat: shiny ? 1 : 0.55, clearcoatRoughness: shiny ? 0.08 : 0.3,
+          envMapIntensity: shiny ? 1.5 : 0.75,
+          transparent: true, alphaTest: 0.05
         });
         var m = new THREE.Mesh(stickerGeo, mat);
+        m.castShadow = false; m.receiveShadow = false;
         var nv = new THREE.Vector3(st.n[0], st.n[1], st.n[2]);
         m.position.copy(nv).multiplyScalar(half + 0.012);
         m.lookAt(m.position.clone().add(nv));
@@ -129,8 +199,14 @@
   };
 
   Renderer.prototype.fitCamera = function () {
-    var d = this.n * 2.05 + 2.4;
+    // fit the cube on the short side of the viewport, so a phone in portrait still shows all of it
+    var fov = this.camera.fov * Math.PI / 180;
+    var half = this.n * 0.75 + 0.2;
+    var dv = half / Math.tan(fov / 2);
+    var dh = half / (Math.tan(fov / 2) * Math.max(0.45, this.camera.aspect));
+    var d = Math.max(dv, dh) * 1.02;
     this.orbit.dist = d; this.orbit.targetDist = d;
+    if (this.floor) this.floor.position.y = -(this.n / 2) - 0.9;
   };
 
   Renderer.prototype.setSkin = function (model, skin) { this.build(model, skin); };
