@@ -114,6 +114,8 @@
     if (instant) { R.build(model, S.skin); if (cb) cb(); afterMove(); return; }
     R.quickTurn(op.axis, op.layers, op.dir, op.turns, function () {
       click(1);
+      // the model is the source of truth: re-render from it so the picture can never drift
+      R.build(model, S.skin);
       if (cb) cb();
       afterMove();
     });
@@ -238,7 +240,7 @@
     var inv = { axis: op.axis, layers: op.layers, turns: op.turns, dir: -op.dir };
     S.moves = Math.max(0, S.moves - 1);
     $('stat-moves').textContent = S.moves;
-    R.quickTurn(inv.axis, inv.layers, inv.dir, inv.turns, function () { click(0.7); });
+    R.quickTurn(inv.axis, inv.layers, inv.dir, inv.turns, function () { click(0.7); R.build(model, S.skin); });
     model.apply(inv, false);
     meme(pick(MEMES.undo));
     setBadge(S.armed ? 'يلا بينا' : 'جاهز', S.armed ? 'live' : '');
@@ -350,6 +352,7 @@
         if (S.armed && !S.running) startTimer();
         lastAction = Date.now();
         click(1);
+        R.build(model, S.skin);
         if (S.armed) setBadge('يلا بينا', 'live');
         afterMove();
       }
