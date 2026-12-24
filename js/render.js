@@ -207,10 +207,12 @@
   Renderer.prototype.fitCamera = function () {
     // fit the cube on the short side of the viewport, so a phone in portrait still shows all of it
     var fov = this.camera.fov * Math.PI / 180;
-    var half = this.n * 0.75 + 0.2;
-    var dv = half / Math.tan(fov / 2);
-    var dh = half / (Math.tan(fov / 2) * Math.max(0.45, this.camera.aspect));
-    var d = Math.max(dv, dh) * 1.02;
+    // fit the cube's bounding sphere: exact for any aspect, so portrait and landscape both frame it
+    var R = this.n * 0.87;
+    var dv = R / Math.sin(fov / 2);
+    var tanH = Math.tan(fov / 2) * Math.max(0.3, this.camera.aspect);
+    var dh = R / Math.sin(Math.atan(tanH));
+    var d = Math.max(dv, dh) * 1.06;
     this.orbit.dist = d; this.orbit.targetDist = d;
     if (this.floor) this.floor.position.y = -(this.n / 2) - 0.9;
   };
